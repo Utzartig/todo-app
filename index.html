@@ -11,9 +11,7 @@ header b{display:flex;align-items:center;gap:8px;letter-spacing:-1px}
 .row.expired{background:linear-gradient(var(--wash),var(--wash)),#111}
 .warning{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:13px;font-weight:600;color:white;color:color-mix(in srgb,var(--c) 55%,white)}
 .warning svg{flex:none}.expired small{color:#ddd}
-#monthFold{font:inherit;text-transform:inherit;letter-spacing:inherit;width:100%;display:flex;align-items:center;justify-content:space-between;padding:0;text-align:left}
-#monthFold::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 10px 4px}
-#monthFold[aria-expanded=true]::after{transform:rotate(225deg);margin-top:8px}
+.taskhead{flex-wrap:wrap;margin:22px 0 8px}.taskhead h2{margin:0}.filters{display:flex;gap:6px;margin-left:auto}.filters .chip{margin:0;font-size:13px;padding:8px 10px}.filters select{width:auto;border:0;color:var(--g);font-weight:bold;cursor:pointer}
 </style>
 <header><b><img src="dobido-192.png" alt="" width="42" height="42">Dobido</b><button onclick="settings()" aria-label="Menü">•••</button></header><div id="msg" role="status"></div><main></main><nav></nav><dialog></dialog>
 <script>
@@ -30,7 +28,7 @@ a=arr.map(o=>{if(o.c&&!cats[o.c])cats[o.c]=palette[o.c]||'#aaaaaa';return {...o,
 try{load(JSON.parse(localStorage.getItem('do-v2')||localStorage.getItem(K)||'[]'))}catch{alert('Speicher konnte nicht gelesen werden. Bitte vor Änderungen das Backup prüfen.')}
 function save(){try{localStorage.setItem('do-v2',JSON.stringify({tasks:a,categories:cats}))}catch{alert('Speichern fehlgeschlagen. Bitte Backup anlegen.')}render()}
 const names=['Heute','Planung','Projekte','Übersicht'],icons=['M4 10L12 3l8 7v11h-6v-7h-4v7H4Z','M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18','M2 5h8l2 3h10v12H2Z','M4 20V12M12 20V4M20 20V9'],days=['Mo','Di','Mi','Do','Fr','Sa','So'],by=i=>a.find(o=>o.id===i),amount=l=>l.reduce((s,o)=>s+o.m,0),dur=n=>n>=60?Math.floor(n/60)+' h '+(n%60?n%60+' min':''):n+' min',open=()=>a.filter(o=>!o.x),bar=(x,y)=>'<div class="track"><i style="width:'+100*x/(y||1)+'%"></i></div>',heading=t=>'<h2>'+esc(t)+'</h2>',empty=t=>'<p>'+esc(t)+'</p>'
-function go(i){page=i;project='';day=today();energy='';render();scrollTo(0,0)}
+function go(i){page=i;project='';day=today();energy='';period='Monat';render();scrollTo(0,0)}
 function missed(o,t=today()){return !o.x&&!!o.dead&&o.dead<t}
 function pastPlan(o,t=today()){return !o.x&&((o.d&&o.d<t)||(o.month&&o.month<ym(t)))}
 function pending(o,t=today()){return missed(o,t)||pastPlan(o,t)}
@@ -44,6 +42,7 @@ let t=today(),color=cats[o.c]||'#cccccc'
 let plan=o.month?monthName(o.month):o.d?fmt(o.d):''
 if(pastPlan(o,t))plan='Geplant für '+(o.d===add(t,-1)?'gestern':plan)
 else if(page===0&&o.d>t)plan=(o.d===add(t,1)?'Morgen':days[(date(o.d).getDay()+6)%7])+', '+fmt(o.d)
+else if(!page&&o.d===t&&!top)plan='Heute'
 else if(!o.month&&page<2)plan=''
 let meta=[plan,o.p,o.m?dur(o.m):'',o.sub.length?o.sub.filter(s=>s.x).length+'/'+o.sub.length:'',o.dead&&!missed(o,t)?'Erledigen bis '+(o.dead===t?'heute':fmt(o.dead)+(o.dead.slice(0,4)!==t.slice(0,4)?o.dead.slice(0,4):'')):'',o.demo?'Beispiel':''].filter(Boolean).join(' · ')
 return '<article class="row '+(top?'top ':'')+(o.x?'done':missed(o,t)?'expired':pastPlan(o,t)?'pending':'')+'" data-id="'+o.id+'" style="--c:'+color+';--wash:'+color+'29'+'">'+(top?'<span class="num" title="Zum Sortieren ziehen">0'+(i+1)+'</span>':'')+'<button class="title" onclick="edit(\''+o.id+'\')">'+esc(o.t)+warning(o,t)+(meta?'<small>'+esc(meta)+'</small>':'')+'</button><button class="check" aria-label="'+(o.x?'Wieder öffnen':'Erledigen')+'" onclick="toggle(\''+o.id+'\')"><i>'+(o.x?'✓':'')+'</i></button></article>'}).join('')}
@@ -52,17 +51,10 @@ if(o.x&&o.r&&o.d&&!o.next){let d=o.d;do{d=add(d,o.r==='Woche'?7:1)}while(d<=toda
 save()}
 function group(t,l){return l.length?heading(t+' · '+l.length)+rows(l):''}
 function done(l){return l.length?'<details><summary>Erledigt ('+l.length+')</summary>'+rows(l)+'</details>':''}
-let monthExpanded=false
-try{monthExpanded=localStorage.getItem('dobido-month-expanded')==='1'}catch{}
-function toggleMonth(btn){
- monthExpanded=!monthExpanded
- btn.setAttribute('aria-expanded',String(monthExpanded))
- $('#monthRows').hidden=!monthExpanded
- try{localStorage.setItem('dobido-month-expanded',monthExpanded?'1':'0')}catch{}
-}
-function monthSection(list){
- if(!list.length)return ''
- return '<h2><button id="monthFold" aria-expanded="'+monthExpanded+'" aria-controls="monthRows" onclick="toggleMonth(this)">Diesen Monat ('+list.length+')</button></h2><div id="monthRows"'+(monthExpanded?'':' hidden')+'>'+rows(list)+'</div>'
+let period='Monat'
+function taskDate(o){
+ if(o.dead&&(!o.d||o.dead<o.d))return o.dead
+ return o.d||''
 }
 function undated(o){return !o.d&&!o.month&&!o.dead}
 function thought(o){return undated(o)&&o.idea===true}
@@ -73,13 +65,15 @@ $('nav').innerHTML=names.map((n,i)=>(i===2?'<button id="plus" aria-label="Neue A
 let t=today(),u=open().filter(o=>!thought(o)),inbox=open().filter(thought),loose=u.filter(undated),late=u.filter(o=>pending(o,t)).sort((a,b)=>Number(missed(b,t))-Number(missed(a,t))||(missed(a,t)?a.dead.localeCompare(b.dead):(a.d||a.month).localeCompare(b.d||b.month))),s='<div class="date">'+fmt(t,true)+'</div><h1>'+names[page]+'</h1>'
 if(!page){
 let all=a.filter(o=>o.d===t),left=all.filter(o=>!o.x),finished=a.filter(o=>o.x&&(o.d===t||o.finished===t)),top=left.filter(o=>o.f)
-const sunday=add(mon(t),6)
-const future=u.filter(o=>slot(o)>t&&!missed(o,t)).sort((a,b)=>slot(a).localeCompare(slot(b)))
-const rest=left.filter(o=>!o.f&&!missed(o,t)).concat(u.filter(o=>dueOnly(o)&&o.dead===t),future.filter(o=>slot(o)<=sunday)).filter(o=>!energy||o.e===energy)
-const monthRest=u.filter(o=>o.month===ym(t)&&!missed(o,t)).concat(future.filter(o=>slot(o)>sunday&&ym(slot(o))===ym(t)))
+const end=period==='Heute'?t:period==='Woche'?add(mon(t),6):ym(t)+'-31'
+const rest=u.filter(o=>{
+ if(top.includes(o)||pending(o,t)||(energy&&o.e!==energy))return false
+ const d=taskDate(o)
+ return (d&&d>=t&&d<=end)||(period==='Monat'&&o.month===ym(t))
+}).sort((a,b)=>(taskDate(a)||'9999-12-31').localeCompare(taskDate(b)||'9999-12-31'))
 s+=bar(finished.length,finished.length+left.length)+'<small>'+finished.length+' von '+(finished.length+left.length)+' erledigt'+(amount(left)?' · '+dur(amount(left))+' eingeplant':'')+'</small>'+heading('Top 3')+rows(top,true)
 if(all.filter(o=>o.f).length<3)s+='<button class="green" onclick="edit(null,true)">＋ Priorität hinzufügen</button>'
-s+=group('Noch offen',late.filter(o=>!top.includes(o)))+'<div class="line">'+heading('Weitere Aufgaben')+'<button class="chip" onclick="filterEnergy()">'+esc(energy||'Energie')+' ⌄</button></div>'+rows(rest)+(!rest.length?empty(energy?'Keine passenden Aufgaben.':'Keine weiteren Aufgaben bis Sonntag.'):'')+monthSection(monthRest)+(loose.length?'<details id="unplanned"><summary>Ungeplante Aufgaben ('+loose.length+')</summary>'+rows(loose)+'</details>':'')+done(finished)+'<div class="line"><button class="chip" onclick="dump()">Gedanken ('+inbox.length+')</button></div>'
+s+=group('Noch offen',late.filter(o=>!top.includes(o)))+'<div class="line taskhead">'+heading('Weitere Aufgaben')+'<div class="filters"><select class="chip" aria-label="Zeitraum" id="period" onchange="period=this.value;render()">'+opts(['Heute','Woche','Monat'],period)+'</select><button class="chip" onclick="filterEnergy()">'+esc(energy||'Energie')+' ⌄</button></div></div>'+rows(rest)+(!rest.length?empty(energy?'Keine passenden Aufgaben.':'Keine weiteren Aufgaben in diesem Zeitraum.'):'')+(loose.length?'<details id="unplanned"><summary>Ungeplante Aufgaben ('+loose.length+')</summary><small>Aufgaben ohne eingeplanten Tag, Monat oder Frist.</small>'+rows(loose)+'</details>':'')+done(finished)+'<div class="line"><button class="chip" onclick="dump()">Gedanken ('+inbox.length+')</button></div>'
 }else if(page===1){
 let m=mon(day),l=a.filter(o=>slot(o)===day),monthly=a.filter(o=>o.month===ym(day))
 s+='<div class="line"><button aria-label="Voriger Monat" onclick="changeMonth(-1)">❮</button><b>'+monthName(ym(day))+'</b><button aria-label="Nächster Monat" onclick="changeMonth(1)">❯</button></div>'
@@ -132,7 +126,7 @@ v.sub=v.sub.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({t,x:!!o.sub.fi
 Object.assign(o,v,{id:i||id(),x:!!o.x,demo:false});if(!i)a.push(o)
 if(page===2&&project)project=o.c
 if(page===1&&(slot(o)||o.month))day=slot(o)||(ym(day)===o.month?day:o.month+'-01')
-if(!page&&(o.month&&o.month>ym(today())||slot(o)>add(mon(today()),6)&&ym(slot(o))>ym(today()))){page=1;day=slot(o)||o.month+'-01'}
+if(!page&&(o.month&&o.month>ym(today())||slot(o)>(period==='Woche'?add(mon(today()),6):ym(today())+'-31'))){page=1;day=slot(o)||o.month+'-01'}
 save();if(!page&&undated(o)&&!thought(o)&&$('#unplanned'))$('#unplanned').open=true
 if(focus)focusMode(o);else dlg.close()
 }
