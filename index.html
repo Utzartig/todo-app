@@ -45,7 +45,7 @@ let plan=o.month?monthName(o.month):o.d?fmt(o.d):''
 if(pastPlan(o,t))plan='Geplant für '+(o.d===add(t,-1)?'gestern':plan)
 else if(page===0&&o.d>t)plan=(o.d===add(t,1)?'Morgen':days[(date(o.d).getDay()+6)%7])+', '+fmt(o.d)
 else if(!o.month&&page<2)plan=''
-let meta=[plan,o.p,o.m?dur(o.m):'',o.sub.length?o.sub.filter(s=>s.x).length+'/'+o.sub.length:'',o.dead&&!missed(o,t)?'Frist '+fmt(o.dead):'',o.demo?'Beispiel':''].filter(Boolean).join(' · ')
+let meta=[plan,o.p,o.m?dur(o.m):'',o.sub.length?o.sub.filter(s=>s.x).length+'/'+o.sub.length:'',o.dead&&!missed(o,t)?'Erledigen bis '+(o.dead===t?'heute':fmt(o.dead)+(o.dead.slice(0,4)!==t.slice(0,4)?o.dead.slice(0,4):'')):'',o.demo?'Beispiel':''].filter(Boolean).join(' · ')
 return '<article class="row '+(top?'top ':'')+(o.x?'done':missed(o,t)?'expired':pastPlan(o,t)?'pending':'')+'" data-id="'+o.id+'" style="--c:'+color+';--wash:'+color+'29'+'">'+(top?'<span class="num" title="Zum Sortieren ziehen">0'+(i+1)+'</span>':'')+'<button class="title" onclick="edit(\''+o.id+'\')">'+esc(o.t)+warning(o,t)+(meta?'<small>'+esc(meta)+'</small>':'')+'</button><button class="check" aria-label="'+(o.x?'Wieder öffnen':'Erledigen')+'" onclick="toggle(\''+o.id+'\')"><i>'+(o.x?'✓':'')+'</i></button></article>'}).join('')}
 function toggle(i){let o=by(i);o.x=!o.x;o.finished=o.x?today():'';o.demo=false
 if(o.x&&o.r&&o.d&&!o.next){let d=o.d;do{d=add(d,o.r==='Woche'?7:1)}while(d<=today());let next={...o,id:id(),x:false,finished:'',d,dead:'',f:false,sub:o.sub.map(s=>({...s,x:false}))};o.next=true;a.push(next)}
@@ -64,29 +64,33 @@ function monthSection(list){
  if(!list.length)return ''
  return '<h2><button id="monthFold" aria-expanded="'+monthExpanded+'" aria-controls="monthRows" onclick="toggleMonth(this)">Diesen Monat ('+list.length+')</button></h2><div id="monthRows"'+(monthExpanded?'':' hidden')+'>'+rows(list)+'</div>'
 }
+function undated(o){return !o.d&&!o.month&&!o.dead}
+function thought(o){return undated(o)&&o.idea===true}
+function dueOnly(o){return !o.d&&!o.month&&!!o.dead}
+function slot(o){return o.d||(dueOnly(o)?o.dead:'')}
 function render(){
 $('nav').innerHTML=names.map((n,i)=>(i===2?'<button id="plus" aria-label="Neue Aufgabe" onclick="edit()">+</button>':'')+'<button class="'+(page===i?'active':'')+'" onclick="go('+i+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[i]+'"/></svg>'+n+'</button>').join('')
-let t=today(),u=open(),inbox=u.filter(o=>!o.d&&!o.month),late=u.filter(o=>pending(o,t)).sort((a,b)=>Number(missed(b,t))-Number(missed(a,t))||(missed(a,t)?a.dead.localeCompare(b.dead):(a.d||a.month).localeCompare(b.d||b.month))),s='<div class="date">'+fmt(t,true)+'</div><h1>'+names[page]+'</h1>'
+let t=today(),u=open().filter(o=>!thought(o)),inbox=open().filter(thought),loose=u.filter(undated),late=u.filter(o=>pending(o,t)).sort((a,b)=>Number(missed(b,t))-Number(missed(a,t))||(missed(a,t)?a.dead.localeCompare(b.dead):(a.d||a.month).localeCompare(b.d||b.month))),s='<div class="date">'+fmt(t,true)+'</div><h1>'+names[page]+'</h1>'
 if(!page){
 let all=a.filter(o=>o.d===t),left=all.filter(o=>!o.x),finished=a.filter(o=>o.x&&(o.d===t||o.finished===t)),top=left.filter(o=>o.f)
 const sunday=add(mon(t),6)
-const future=u.filter(o=>o.d>t&&!missed(o,t)).sort((a,b)=>a.d.localeCompare(b.d))
-const rest=left.filter(o=>!o.f&&!missed(o,t)).concat(future.filter(o=>o.d<=sunday)).filter(o=>!energy||o.e===energy)
-const monthRest=u.filter(o=>o.month===ym(t)&&!missed(o,t)).concat(future.filter(o=>o.d>sunday&&ym(o.d)===ym(t)))
+const future=u.filter(o=>slot(o)>t&&!missed(o,t)).sort((a,b)=>slot(a).localeCompare(slot(b)))
+const rest=left.filter(o=>!o.f&&!missed(o,t)).concat(u.filter(o=>dueOnly(o)&&o.dead===t),future.filter(o=>slot(o)<=sunday)).filter(o=>!energy||o.e===energy)
+const monthRest=u.filter(o=>o.month===ym(t)&&!missed(o,t)).concat(future.filter(o=>slot(o)>sunday&&ym(slot(o))===ym(t)))
 s+=bar(finished.length,finished.length+left.length)+'<small>'+finished.length+' von '+(finished.length+left.length)+' erledigt'+(amount(left)?' · '+dur(amount(left))+' eingeplant':'')+'</small>'+heading('Top 3')+rows(top,true)
 if(all.filter(o=>o.f).length<3)s+='<button class="green" onclick="edit(null,true)">＋ Priorität hinzufügen</button>'
-s+=group('Noch offen',late.filter(o=>!top.includes(o)))+'<div class="line">'+heading('Weitere Aufgaben')+'<button class="chip" onclick="filterEnergy()">'+esc(energy||'Energie')+' ⌄</button></div>'+rows(rest)+(!rest.length?empty(energy?'Keine passenden Aufgaben.':'Keine weiteren Aufgaben bis Sonntag.'):'')+monthSection(monthRest)+done(finished)+'<div class="line"><button class="chip" onclick="dump()">Gedanken ('+inbox.length+')</button></div>'
+s+=group('Noch offen',late.filter(o=>!top.includes(o)))+'<div class="line">'+heading('Weitere Aufgaben')+'<button class="chip" onclick="filterEnergy()">'+esc(energy||'Energie')+' ⌄</button></div>'+rows(rest)+(!rest.length?empty(energy?'Keine passenden Aufgaben.':'Keine weiteren Aufgaben bis Sonntag.'):'')+monthSection(monthRest)+(loose.length?'<details id="unplanned"><summary>Ungeplante Aufgaben ('+loose.length+')</summary>'+rows(loose)+'</details>':'')+done(finished)+'<div class="line"><button class="chip" onclick="dump()">Gedanken ('+inbox.length+')</button></div>'
 }else if(page===1){
-let m=mon(day),l=a.filter(o=>o.d===day),monthly=a.filter(o=>o.month===ym(day))
+let m=mon(day),l=a.filter(o=>slot(o)===day),monthly=a.filter(o=>o.month===ym(day))
 s+='<div class="line"><button aria-label="Voriger Monat" onclick="changeMonth(-1)">❮</button><b>'+monthName(ym(day))+'</b><button aria-label="Nächster Monat" onclick="changeMonth(1)">❯</button></div>'
-s+='<div class="line"><button aria-label="Vorige Woche" onclick="shift(-7)">←</button><button onclick="go(1)">Heute</button><b>'+fmt(m)+' – '+fmt(add(m,6))+'</b><button aria-label="Nächste Woche" onclick="shift(7)">→</button></div><div class="week">'+days.map((n,i)=>{let d=add(m,i);return '<button class="'+(d===day?'sel':'')+'" onclick="shift('+(i-(date(day).getDay()+6)%7)+')">'+n+'<b>'+date(d).getDate()+'</b>'+(u.some(o=>o.d===d)?'•':'–')+'</button>'}).join('')+'</div>'+heading(fmt(day,true))+(l.length?rows(l.filter(o=>!o.x))+done(l.filter(o=>o.x)):empty('Noch nichts geplant.'))+'<button class="green" onclick="edit()">＋ Für diesen Tag</button>'+'<section class="monthplan">'+heading('Flexibel · '+monthName(ym(day)))+rows(monthly.filter(o=>!o.x))+done(monthly.filter(o=>o.x))+'<button class="green" onclick="edit(null,false,true)">＋ Für diesen Monat</button></section>'+group('Noch offen',late.filter(o=>!l.includes(o)&&!monthly.includes(o)))+heading('Gedanken & undatiert')+rows(inbox.filter(o=>!pending(o,t)))+'<button onclick="dump()">＋ Gedanken festhalten</button>'
+s+='<div class="line"><button aria-label="Vorige Woche" onclick="shift(-7)">←</button><button onclick="go(1)">Heute</button><b>'+fmt(m)+' – '+fmt(add(m,6))+'</b><button aria-label="Nächste Woche" onclick="shift(7)">→</button></div><div class="week">'+days.map((n,i)=>{let d=add(m,i);return '<button class="'+(d===day?'sel':'')+'" onclick="shift('+(i-(date(day).getDay()+6)%7)+')">'+n+'<b>'+date(d).getDate()+'</b>'+(u.some(o=>slot(o)===d)?'•':'–')+'</button>'}).join('')+'</div>'+heading(fmt(day,true))+(l.length?rows(l.filter(o=>!o.x))+done(l.filter(o=>o.x)):empty('Noch nichts geplant.'))+'<button class="green" onclick="edit()">＋ Für diesen Tag</button>'+'<section class="monthplan">'+heading('Flexibel · '+monthName(ym(day)))+rows(monthly.filter(o=>!o.x))+done(monthly.filter(o=>o.x))+'<button class="green" onclick="edit(null,false,true)">＋ Für diesen Monat</button></section>'+group('Noch offen',late.filter(o=>!l.includes(o)&&!monthly.includes(o))) +group('Ungeplante Aufgaben',loose)+heading('Gedanken')+rows(inbox)+'<button onclick="dump()">＋ Gedanken festhalten</button>'
 }else if(page===2){
 let keys=Object.keys(cats)
 if(!project)s+=keys.map((c,i)=>'<button class="panel line full" onclick="project=Object.keys(cats)['+i+'];render()"><span class="wrap"><i class="dot" style="--c:'+cats[c]+'"></i>'+esc(c)+'</span><span>'+u.filter(o=>o.c===c).length+' ›</span></button>').join('')+'<button class="green" onclick="category()">＋ Projekt erstellen</button>'
-else{let l=u.filter(o=>o.c===project);s+='<div class="line"><button onclick="go(2)">← Alle</button><button onclick="category()">Bearbeiten</button></div><h3 class="wrap" style="color:'+cats[project]+'">'+esc(project)+'</h3>'+[...new Set(l.map(o=>o.p||''))].map(p=>group(p||'Aufgaben',l.filter(o=>(o.p||'')===p))).join('')+done(a.filter(o=>o.x&&o.c===project))+'<button class="green" onclick="edit()">＋ Aufgabe hinzufügen</button>'}
+else{let l=u.filter(o=>o.c===project);s+='<div class="line"><button onclick="go(2)">← Alle</button><button onclick="category()">Bearbeiten</button></div><h3 class="wrap" style="color:'+cats[project]+'">'+esc(project)+'</h3>'+[...new Set(l.map(o=>o.p||''))].map(p=>group(p||'Aufgaben',l.filter(o=>(o.p||'')===p))).join('')+done(a.filter(o=>o.x&&!thought(o)&&o.c===project))+'<button class="green" onclick="edit()">＋ Aufgabe hinzufügen</button>'}
 }else{
 let m=mon(t),w=a.filter(o=>o.d>=m&&o.d<add(m,7)),x=w.filter(o=>o.x).length,counts=days.map((_,i)=>a.filter(o=>o.x&&(o.finished||o.d)===add(t,i-6)).length)
-s+='<div class="panel">Diese Woche<div class="big">'+x+' <span class="muted">/ '+w.length+'</span></div>'+bar(x,w.length)+'<small>Wochenaufgaben erledigt · '+dur(amount(w.filter(o=>!o.x)))+' offen (geschätzt)</small></div>'+heading('Erledigt · letzte 7 Tage')+'<div class="bars">'+counts.map((n,i)=>'<div>'+n+'<i style="height:'+(2+90*n/Math.max(1,...counts))+'px"></i>'+days[(date(add(t,i-6)).getDay()+6)%7]+'</div>').join('')+'</div>'+heading('Offen nach Projekt')+Object.keys(cats).map((c,i)=>'<button class="line full" onclick="page=2;project=Object.keys(cats)['+i+'];render()"><span class="wrap"><i class="dot" style="--c:'+cats[c]+'"></i>'+esc(c)+'</span>'+u.filter(o=>o.c===c).length+'</button>').join('')+group('Noch offen',late)+group('Monatsaufgaben',u.filter(o=>o.month&&!pending(o,t)&&!o.dead).sort((a,b)=>a.month.localeCompare(b.month)))+heading('Nächste Fristen')+(rows(u.filter(o=>o.dead&&!pending(o,t)).sort((a,b)=>a.dead.localeCompare(b.dead)))||empty('Keine weiteren Fristen.'))
+s+='<div class="panel">Diese Woche<div class="big">'+x+' <span class="muted">/ '+w.length+'</span></div>'+bar(x,w.length)+'<small>Wochenaufgaben erledigt · '+dur(amount(w.filter(o=>!o.x)))+' offen (geschätzt)</small></div>'+heading('Erledigt · letzte 7 Tage')+'<div class="bars">'+counts.map((n,i)=>'<div>'+n+'<i style="height:'+(2+90*n/Math.max(1,...counts))+'px"></i>'+days[(date(add(t,i-6)).getDay()+6)%7]+'</div>').join('')+'</div>'+heading('Offen nach Projekt')+Object.keys(cats).map((c,i)=>'<button class="line full" onclick="page=2;project=Object.keys(cats)['+i+'];render()"><span class="wrap"><i class="dot" style="--c:'+cats[c]+'"></i>'+esc(c)+'</span>'+u.filter(o=>o.c===c).length+'</button>').join('')+group('Noch offen',late)+group('Ungeplante Aufgaben',loose)+group('Monatsaufgaben',u.filter(o=>o.month&&!pending(o,t)&&!o.dead).sort((a,b)=>a.month.localeCompare(b.month)))+heading('Nächste Fristen')+(rows(u.filter(o=>o.dead&&!pending(o,t)).sort((a,b)=>a.dead.localeCompare(b.dead)))||empty('Keine weiteren Fristen.'))
 }
 main.innerHTML=s
 }
@@ -99,10 +103,17 @@ const opts=(l,v)=>l.map(t=>'<option '+(t===v?'selected':'')+' value="'+esc(t)+'"
 function filterEnergy(){show('Weitere Aufgaben',energies.map((e,i)=>'<button class="full chip" onclick="energy=energies['+i+'];dlg.close();render()">'+(e||'Alle Energieniveaus')+'</button>').join(''))}
 function edit(i,f=false,monthly=false){
 let o=by(i)||{t:'',c:project||(cats.Privat?'Privat':Object.keys(cats)[0]),d:page===1?day:today(),f,sub:[]}
-show(i?'Aufgabe bearbeiten':'Neue Aufgabe','<form id="taskform"><input autofocus aria-label="Aufgabe" name="t" placeholder="Was möchtest du erledigen?" required maxlength="250" value="'+esc(o.t)+'"><div class="grid"><label>Projekt<select name="c">'+opts(Object.keys(cats),o.c)+'</select></label><label>Planen für<select id="when"><option value="day">Tag</option><option value="month">Monat</option><option value="none">Ohne Datum</option></select></label></div>'+field('Datum','d',o.d||(o.month?o.month+'-01':today()),'date')+field('Monat','month',o.month||ym(o.d||today()),'month')+'<label><input name="f" type="checkbox" '+(o.f?'checked':'')+'> In die Top 3</label>'+(i?'<button class="chip" type="button" id="start">▷ Fokus · 25 min</button>':'')+'<details '+(i?'open':'')+'><summary>Details & Teilaufgaben</summary>'+field('Unterprojekt','p',o.p)+'<div class="grid">'+field('Dauer in Minuten','m',o.m||'','number')+'<label>Energie<select name="e">'+opts(energies,o.e)+'</select></label>'+field('Frist','dead',o.dead,'date')+'<label>Wiederholen<select name="r"><option value="">Nie</option><option value="Tag" '+(o.r==='Tag'?'selected':'')+'>Täglich</option><option value="Woche" '+(o.r==='Woche'?'selected':'')+'>Wöchentlich</option></select></label></div><small>Bei Abschluss entsteht der nächste Termin ohne Frist und Priorität.</small><label>Teilaufgaben · eine pro Zeile<textarea name="sub">'+esc(o.sub.map(s=>s.t).join('\n'))+'</textarea></label><label>Notizen<textarea name="notes">'+esc(o.notes)+'</textarea></label></details><div class="danger" id="err"></div><div class="foot">'+(i?'<button type="button" class="danger" id="del">Löschen</button>':'')+'<button class="primary full">Speichern</button></div></form>')
+show(thought(o)?'Gedanke bearbeiten':i?'Aufgabe bearbeiten':'Neue Aufgabe','<form id="taskform"><input autofocus aria-label="Aufgabe" name="t" placeholder="Was möchtest du erledigen?" required maxlength="250" value="'+esc(o.t)+'"><div class="grid"><label>Projekt<select name="c">'+opts(Object.keys(cats),o.c)+'</select></label><label>Planen für<select id="when"><option value="day">Tag</option><option value="month">Monat</option><option value="none">Ohne Datum</option></select></label></div>'+field('Datum','d',o.d||(o.month?o.month+'-01':today()),'date')+field('Monat','month',o.month||ym(o.d||today()),'month')+field('Erledigen bis (optional)','dead',o.dead,'date')+'<label hidden><input type="checkbox" name="idea" '+(thought(o)?'checked':'')+'> Als Gedanken speichern</label>'+'<label><input name="f" type="checkbox" '+(o.f?'checked':'')+'> In die Top 3</label>'+(i?'<button class="chip" type="button" id="start">▷ Fokus · 25 min</button>':'')+'<details '+(i?'open':'')+'><summary>Details & Teilaufgaben</summary>'+field('Unterprojekt','p',o.p)+'<div class="grid">'+field('Dauer in Minuten','m',o.m||'','number')+'<label>Energie<select name="e">'+opts(energies,o.e)+'</select></label><label>Wiederholen<select name="r"><option value="">Nie</option><option value="Tag" '+(o.r==='Tag'?'selected':'')+'>Täglich</option><option value="Woche" '+(o.r==='Woche'?'selected':'')+'>Wöchentlich</option></select></label></div><small>Bei Abschluss entsteht der nächste Termin ohne Frist und Priorität.</small><label>Teilaufgaben · eine pro Zeile<textarea name="sub">'+esc(o.sub.map(s=>s.t).join('\n'))+'</textarea></label><label>Notizen<textarea name="notes">'+esc(o.notes)+'</textarea></label></details><div class="danger" id="err"></div><div class="foot">'+(i?'<button type="button" class="danger" id="del">Löschen</button>':'')+'<button class="primary full">Speichern</button></div></form>')
 let form=$('#taskform'),w=$('#when'),fields=form.elements
 w.value=monthly||o.month?'month':o.d?'day':'none'
+function syncIdea(){
+ let allowed=w.value==='none'&&!fields.dead.value
+ fields.idea.parentElement.hidden=fields.idea.disabled=!allowed
+ if(!allowed)fields.idea.checked=false
+}
+fields.dead.oninput=syncIdea
 function sync(){
+syncIdea()
 for(let [k,mode] of [['d','day'],['month','month'],['f','day'],['r','day']]){
  let el=fields[k];el.disabled=el.parentElement.hidden=w.value!==mode
 }
@@ -112,7 +123,7 @@ w.onchange=sync;sync()
 fields.month.onchange=()=>{if(fields.month.value)fields.d.value=fields.month.value+'-01'}
 fields.d.onchange=()=>{if(fields.d.value)fields.month.value=ym(fields.d.value)}
 function commit(focus){
-let v=Object.fromEntries(new FormData(form));v.d=v.d||'';v.month=v.month||'';v.r=v.r||''
+let v=Object.fromEntries(new FormData(form));v.d=v.d||'';v.month=v.month||'';v.r=v.r||'';v.idea=!!v.idea&&undated(v)
 if((v.month&&!/^\d{4}-(0[1-9]|1[012])$/.test(v.month))||!form.reportValidity()){ $('#err').textContent='Bitte prüfe deine Eingaben.';return }
 v.t=v.t.trim();v.m=Math.max(0,+v.m||0);v.f=!!v.f
 let err=!v.t?'Bitte gib eine Aufgabe ein.':!v.d&&(v.f||v.r)?'Wähle ein Datum für Prioritäten und Wiederholungen.':v.f&&a.filter(q=>q.id!==i&&q.f&&q.d===v.d).length>=3?'Schon drei Prioritäten vergeben. Entferne zuerst eine.':''
@@ -120,9 +131,10 @@ if(err){$('#err').textContent=err;$('#err').scrollIntoView();return}
 v.sub=v.sub.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({t,x:!!o.sub.find(s=>s.t===t)?.x}))
 Object.assign(o,v,{id:i||id(),x:!!o.x,demo:false});if(!i)a.push(o)
 if(page===2&&project)project=o.c
-if(page===1&&(o.d||o.month))day=o.d||(ym(day)===o.month?day:o.month+'-01')
-if(!page&&(!o.d||o.d>today())){page=1;day=o.d||(o.month?o.month+'-01':today())}
-save();if(focus)focusMode(o);else dlg.close()
+if(page===1&&(slot(o)||o.month))day=slot(o)||(ym(day)===o.month?day:o.month+'-01')
+if(!page&&(o.month&&o.month>ym(today())||slot(o)>add(mon(today()),6)&&ym(slot(o))>ym(today()))){page=1;day=slot(o)||o.month+'-01'}
+save();if(!page&&undated(o)&&!thought(o)&&$('#unplanned'))$('#unplanned').open=true
+if(focus)focusMode(o);else dlg.close()
 }
 form.onsubmit=e=>{e.preventDefault();commit(false)}
 if(i){$('#del').onclick=()=>{if(confirm('Aufgabe löschen?')){a=a.filter(q=>q!==o);dlg.close();save()}};$('#start').onclick=()=>commit(true)}
@@ -141,8 +153,8 @@ show('Projekt','<form id="cf">'+field('Name','name',old)+field('Farbe','color',c
 $('#cf').onsubmit=e=>{e.preventDefault();let v=Object.fromEntries(new FormData(e.target)),n=v.name.trim();if(!n||n!==old&&cats[n])return $('#err').textContent='Bitte einen freien Namen wählen.';if(old){delete cats[old];a.filter(o=>o.c===old).forEach(o=>o.c=n)}cats[n]=v.color;project=n;dlg.close();save()}
 }
 function dump(){
-show('Gedanken','<p>Eine Idee pro Zeile. Du kannst sie später in der Planung sortieren.</p><textarea id="ideas" autofocus rows="4" placeholder="Was geht dir durch den Kopf?"></textarea><button class="full primary" id="capture">Festhalten</button>'+rows(open().filter(o=>!o.d&&!o.month)))
-$('#capture').onclick=()=>{let lines=$('#ideas').value.split('\n').map(s=>s.trim()).filter(Boolean);if(!lines.length)return;lines.forEach(t=>a.push({t,id:id(),d:'',c:Object.keys(cats).includes('Privat')?'Privat':Object.keys(cats)[0],sub:[],m:0,x:false,f:false}));save();dump()}
+show('Gedanken','<p>Eine Idee pro Zeile. Tippe auf einen Gedanken und gib ihm einen Termin oder eine Frist, um ihn zur Aufgabe zu machen.</p><textarea id="ideas" autofocus rows="4" placeholder="Was geht dir durch den Kopf?"></textarea><button class="full primary" id="capture">Festhalten</button>'+rows(open().filter(thought)))
+$('#capture').onclick=()=>{let lines=$('#ideas').value.split('\n').map(s=>s.trim()).filter(Boolean);if(!lines.length)return;lines.forEach(t=>a.push({t,id:id(),idea:true,d:'',c:Object.keys(cats).includes('Privat')?'Privat':Object.keys(cats)[0],sub:[],m:0,x:false,f:false}));save();dump()}
 }
 function settings(){show('Dobido','<button class="chip full" onclick="dump()">Gedanken sammeln</button><p>Aufgaben bleiben in diesem Browser. Sichere sie vor einem Gerätewechsel oder dem Löschen von Websitedaten. Ein Backup enthält deine Einträge im Klartext.</p><button class="chip full" id="export">Backup herunterladen</button><button class="chip full" id="import">Backup einspielen</button><input type="file" id="file" hidden accept=".json">'+(a.some(o=>o.demo)?'<button id="clear" class="chip full">Beispiele entfernen</button>':'')+'<p>Ziehe die farbigen Nummern zum Sortieren. Tippe auf den Aufgabentext zum Bearbeiten oder für den Fokusmodus.</p>')
 $('#export').onclick=()=>{let b=document.createElement('a');b.href=URL.createObjectURL(new Blob([JSON.stringify({tasks:a,categories:cats})],{type:'application/json'}));b.download='Dobido-'+today()+'.json';b.click();setTimeout(()=>URL.revokeObjectURL(b.href),3000)}
