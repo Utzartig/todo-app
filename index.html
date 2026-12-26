@@ -12,6 +12,11 @@ header b{display:flex;align-items:center;gap:8px;letter-spacing:-1px}
 .warning{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:13px;font-weight:600;color:white;color:color-mix(in srgb,var(--c) 55%,white)}
 .warning svg{flex:none}.expired small{color:#ddd}
 .taskhead{flex-wrap:wrap;margin:22px 0 8px}.taskhead h2{margin:0}.filters{display:flex;gap:6px;margin-left:auto}.filters .chip{margin:0;font-size:13px;padding:8px 10px}.filters select{width:auto;border:0;color:var(--g);font-weight:bold;cursor:pointer}
+.taskBody{flex:1;min-width:0}.taskBody>.title{width:100%;display:block}
+.steps{padding:0 6px 6px;margin-top:-8px}.steps summary{display:flex;align-items:center;gap:8px;list-style:none;padding:6px 0;min-height:44px;font:600 12px Arial,sans-serif;color:#ccc;font-variant-numeric:tabular-nums}
+.steps summary::-webkit-details-marker{display:none}.steps summary:after{content:'';border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);width:6px;height:6px;margin:0 3px 4px 1px}.steps[open] summary:after{transform:rotate(225deg);margin:4px 3px 0 1px}
+.meter{height:5px;border-radius:4px;background:#464646;flex:1;overflow:hidden}.meter i{height:100%;display:block;background:var(--c);transition:width .18s}.steps b{color:#fff}.steps label{display:flex;align-items:center;gap:10px;border-top:1px solid #ffffff20;margin:0;min-height:44px;padding:5px 0;line-height:1.35;cursor:pointer}.steps input{flex:none;accent-color:var(--c);margin:0}.steps input:checked+span{color:#aaa;text-decoration:line-through}.steps label span{min-width:0;overflow-wrap:anywhere}.row:has(.steps[open])>.check{align-self:flex-start;margin-top:3px}
+.row:has(.steps[open])>.num{align-content:start;padding-top:14px}.row:has(.steps[open]):not(.top):before{align-self:stretch;height:auto}
 </style>
 <header><b><img src="dobido-192.png" alt="" width="42" height="42">Dobido</b><button onclick="settings()" aria-label="Menü">•••</button></header><div id="msg" role="status"></div><main></main><nav></nav><dialog></dialog>
 <script>
@@ -26,7 +31,7 @@ if(!Object.keys(cats).length)Object.assign(cats,Object.fromEntries(Object.entrie
 a=arr.map(o=>{if(o.c&&!cats[o.c])cats[o.c]=palette[o.c]||'#aaaaaa';return {...o,id:id(),sub:o.sub||[],m:+o.m||0}})
 }
 try{load(JSON.parse(localStorage.getItem('do-v2')||localStorage.getItem(K)||'[]'))}catch{alert('Speicher konnte nicht gelesen werden. Bitte vor Änderungen das Backup prüfen.')}
-function save(){try{localStorage.setItem('do-v2',JSON.stringify({tasks:a,categories:cats}))}catch{alert('Speichern fehlgeschlagen. Bitte Backup anlegen.')}render()}
+function save(redraw=true){try{localStorage.setItem('do-v2',JSON.stringify({tasks:a,categories:cats}))}catch{alert('Speichern fehlgeschlagen. Bitte Backup anlegen.')}if(redraw)render()}
 const names=['Heute','Planung','Projekte','Übersicht'],icons=['M4 10L12 3l8 7v11h-6v-7h-4v7H4Z','M3 5h18v16H3ZM7 3v4m10-4v4M3 10h18','M2 5h8l2 3h10v12H2Z','M4 20V12M12 20V4M20 20V9'],days=['Mo','Di','Mi','Do','Fr','Sa','So'],by=i=>a.find(o=>o.id===i),amount=l=>l.reduce((s,o)=>s+o.m,0),dur=n=>n>=60?Math.floor(n/60)+' h '+(n%60?n%60+' min':''):n+' min',open=()=>a.filter(o=>!o.x),bar=(x,y)=>'<div class="track"><i style="width:'+100*x/(y||1)+'%"></i></div>',heading=t=>'<h2>'+esc(t)+'</h2>',empty=t=>'<p>'+esc(t)+'</p>'
 function go(i){page=i;project='';day=today();energy='';period='Monat';render();scrollTo(0,0)}
 function missed(o,t=today()){return !o.x&&!!o.dead&&o.dead<t}
@@ -37,6 +42,28 @@ function warning(o,t){
  const days=(Date.parse(t)-Date.parse(o.dead))/86400000
  return '<span class="warning"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 2L1 21H23Z M12 9V14 M12 16V18"/></svg>Frist seit '+days+(days===1?' Tag':' Tagen')+' überschritten</span>'
 }
+const expandedSteps=new Set()
+function stepProgress(o){
+ const n=o.sub.filter(s=>s.x).length,total=o.sub.length
+ const pct=n===total?100:Math.min(99,Math.round(100*n/total))
+ return '<span>'+n+'/'+total+'</span><span class="meter"><i style="width:'+pct+'%"></i></span><b>'+pct+' %</b>'
+}
+function stepList(o){
+ if(!o.sub.length)return ''
+ return '<details class="steps" '+(expandedSteps.has(o.id)?'open':'')+' ontoggle="rememberSteps(this)"><summary aria-label="Teilaufgaben für '+esc(o.t)+'">'+stepProgress(o)+'</summary>'+o.sub.map((s,i)=>'<label><input type="checkbox" onchange="checkStep(this,'+i+')" '+(s.x?'checked':'')+'><span>'+esc(s.t)+'</span></label>').join('')+'</details>'
+}
+function rememberSteps(el){
+ if(!el.isConnected)return
+ const key=el.closest('article').dataset.id
+ if(el.open)expandedSteps.add(key);else expandedSteps.delete(key)
+}
+function checkStep(box,i){
+ const o=by(box.closest('article').dataset.id)
+ o.sub[i].x=box.checked
+ o.demo=false
+ box.closest('details').querySelector('summary').innerHTML=stepProgress(o)
+ save(false)
+}
 function rows(list,top=false){return list.map((o,i)=>{
 let t=today(),color=cats[o.c]||'#cccccc'
 let plan=o.month?monthName(o.month):o.d?fmt(o.d):''
@@ -44,8 +71,8 @@ if(pastPlan(o,t))plan='Geplant für '+(o.d===add(t,-1)?'gestern':plan)
 else if(page===0&&o.d>t)plan=(o.d===add(t,1)?'Morgen':days[(date(o.d).getDay()+6)%7])+', '+fmt(o.d)
 else if(!page&&o.d===t&&!top)plan='Heute'
 else if(!o.month&&page<2)plan=''
-let meta=[plan,o.p,o.m?dur(o.m):'',o.sub.length?o.sub.filter(s=>s.x).length+'/'+o.sub.length:'',o.dead&&!missed(o,t)?'Erledigen bis '+(o.dead===t?'heute':fmt(o.dead)+(o.dead.slice(0,4)!==t.slice(0,4)?o.dead.slice(0,4):'')):'',o.demo?'Beispiel':''].filter(Boolean).join(' · ')
-return '<article class="row '+(top?'top ':'')+(o.x?'done':missed(o,t)?'expired':pastPlan(o,t)?'pending':'')+'" data-id="'+o.id+'" style="--c:'+color+';--wash:'+color+'29'+'">'+(top?'<span class="num" title="Zum Sortieren ziehen">0'+(i+1)+'</span>':'')+'<button class="title" onclick="edit(\''+o.id+'\')">'+esc(o.t)+warning(o,t)+(meta?'<small>'+esc(meta)+'</small>':'')+'</button><button class="check" aria-label="'+(o.x?'Wieder öffnen':'Erledigen')+'" onclick="toggle(\''+o.id+'\')"><i>'+(o.x?'✓':'')+'</i></button></article>'}).join('')}
+let meta=[plan,o.p,o.m?dur(o.m):'',o.dead&&!missed(o,t)?'Erledigen bis '+(o.dead===t?'heute':fmt(o.dead)+(o.dead.slice(0,4)!==t.slice(0,4)?o.dead.slice(0,4):'')):'',o.demo?'Beispiel':''].filter(Boolean).join(' · ')
+return '<article class="row '+(top?'top ':'')+(o.x?'done':missed(o,t)?'expired':pastPlan(o,t)?'pending':'')+'" data-id="'+o.id+'" style="--c:'+color+';--wash:'+color+'29'+'">'+(top?'<span class="num" title="Zum Sortieren ziehen">0'+(i+1)+'</span>':'')+'<div class="taskBody"><button class="title" onclick="edit(\''+o.id+'\')">'+esc(o.t)+warning(o,t)+(meta?'<small>'+esc(meta)+'</small>':'')+'</button>'+stepList(o)+'</div><button class="check" aria-label="'+(o.x?'Wieder öffnen':'Erledigen')+'" onclick="toggle(\''+o.id+'\')"><i>'+(o.x?'✓':'')+'</i></button></article>'}).join('')}
 function toggle(i){let o=by(i);o.x=!o.x;o.finished=o.x?today():'';o.demo=false
 if(o.x&&o.r&&o.d&&!o.next){let d=o.d;do{d=add(d,o.r==='Woche'?7:1)}while(d<=today());let next={...o,id:id(),x:false,finished:'',d,dead:'',f:false,sub:o.sub.map(s=>({...s,x:false}))};o.next=true;a.push(next)}
 save()}
@@ -97,7 +124,7 @@ const opts=(l,v)=>l.map(t=>'<option '+(t===v?'selected':'')+' value="'+esc(t)+'"
 function filterEnergy(){show('Weitere Aufgaben',energies.map((e,i)=>'<button class="full chip" onclick="energy=energies['+i+'];dlg.close();render()">'+(e||'Alle Energieniveaus')+'</button>').join(''))}
 function edit(i,f=false,monthly=false){
 let o=by(i)||{t:'',c:project||(cats.Privat?'Privat':Object.keys(cats)[0]),d:page===1?day:today(),f,sub:[]}
-show(thought(o)?'Gedanke bearbeiten':i?'Aufgabe bearbeiten':'Neue Aufgabe','<form id="taskform"><input autofocus aria-label="Aufgabe" name="t" placeholder="Was möchtest du erledigen?" required maxlength="250" value="'+esc(o.t)+'"><div class="grid"><label>Projekt<select name="c">'+opts(Object.keys(cats),o.c)+'</select></label><label>Planen für<select id="when"><option value="day">Tag</option><option value="month">Monat</option><option value="none">Ohne Datum</option></select></label></div>'+field('Datum','d',o.d||(o.month?o.month+'-01':today()),'date')+field('Monat','month',o.month||ym(o.d||today()),'month')+field('Erledigen bis (optional)','dead',o.dead,'date')+'<label hidden><input type="checkbox" name="idea" '+(thought(o)?'checked':'')+'> Als Gedanken speichern</label>'+'<label><input name="f" type="checkbox" '+(o.f?'checked':'')+'> In die Top 3</label>'+(i?'<button class="chip" type="button" id="start">▷ Fokus · 25 min</button>':'')+'<details '+(i?'open':'')+'><summary>Details & Teilaufgaben</summary>'+field('Unterprojekt','p',o.p)+'<div class="grid">'+field('Dauer in Minuten','m',o.m||'','number')+'<label>Energie<select name="e">'+opts(energies,o.e)+'</select></label><label>Wiederholen<select name="r"><option value="">Nie</option><option value="Tag" '+(o.r==='Tag'?'selected':'')+'>Täglich</option><option value="Woche" '+(o.r==='Woche'?'selected':'')+'>Wöchentlich</option></select></label></div><small>Bei Abschluss entsteht der nächste Termin ohne Frist und Priorität.</small><label>Teilaufgaben · eine pro Zeile<textarea name="sub">'+esc(o.sub.map(s=>s.t).join('\n'))+'</textarea></label><label>Notizen<textarea name="notes">'+esc(o.notes)+'</textarea></label></details><div class="danger" id="err"></div><div class="foot">'+(i?'<button type="button" class="danger" id="del">Löschen</button>':'')+'<button class="primary full">Speichern</button></div></form>')
+show(thought(o)?'Gedanke bearbeiten':i?'Aufgabe bearbeiten':'Neue Aufgabe','<form id="taskform"><input autofocus aria-label="Aufgabe" name="t" placeholder="Was möchtest du erledigen?" required maxlength="250" value="'+esc(o.t)+'"><div class="grid"><label>Projekt<select name="c">'+opts(Object.keys(cats),o.c)+'</select></label><label>Planen für<select id="when"><option value="day">Tag</option><option value="month">Monat</option><option value="none">Ohne Datum</option></select></label></div>'+field('Datum','d',o.d||(o.month?o.month+'-01':today()),'date')+field('Monat','month',o.month||ym(o.d||today()),'month')+field('Erledigen bis (optional)','dead',o.dead,'date')+'<label hidden><input type="checkbox" name="idea" '+(thought(o)?'checked':'')+'> Als Gedanken speichern</label>'+'<label><input name="f" type="checkbox" '+(o.f?'checked':'')+'> In die Top 3</label>'+(i?'<button class="chip" type="button" id="start">▷ Fokus · 25 min</button>':'')+'<details '+(i?'open':'')+'><summary>Details & Teilaufgaben</summary>'+field('Unterprojekt','p',o.p)+'<div class="grid">'+field('Dauer in Minuten','m',o.m||'','number')+'<label>Energie<select name="e">'+opts(energies,o.e)+'</select></label><label>Wiederholen<select name="r"><option value="">Nie</option><option value="Tag" '+(o.r==='Tag'?'selected':'')+'>Täglich</option><option value="Woche" '+(o.r==='Woche'?'selected':'')+'>Wöchentlich</option></select></label></div><small>Bei Abschluss entsteht der nächste Termin ohne Frist und Priorität.</small><label>Teilaufgaben · eine pro Zeile<textarea name="sub" rows="4" placeholder="Erste Abklärung&#10;Entwurf erstellen&#10;Zweite Abklärung">'+esc(o.sub.map(s=>s.t).join('\n'))+'</textarea></label><label>Notizen<textarea name="notes">'+esc(o.notes)+'</textarea></label></details><div class="danger" id="err"></div><div class="foot">'+(i?'<button type="button" class="danger" id="del">Löschen</button>':'')+'<button class="primary full">Speichern</button></div></form>')
 let form=$('#taskform'),w=$('#when'),fields=form.elements
 w.value=monthly||o.month?'month':o.d?'day':'none'
 function syncIdea(){
@@ -122,7 +149,11 @@ if((v.month&&!/^\d{4}-(0[1-9]|1[012])$/.test(v.month))||!form.reportValidity()){
 v.t=v.t.trim();v.m=Math.max(0,+v.m||0);v.f=!!v.f
 let err=!v.t?'Bitte gib eine Aufgabe ein.':!v.d&&(v.f||v.r)?'Wähle ein Datum für Prioritäten und Wiederholungen.':v.f&&a.filter(q=>q.id!==i&&q.f&&q.d===v.d).length>=3?'Schon drei Prioritäten vergeben. Entferne zuerst eine.':''
 if(err){$('#err').textContent=err;$('#err').scrollIntoView();return}
-v.sub=v.sub.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>({t,x:!!o.sub.find(s=>s.t===t)?.x}))
+const previous=o.sub.slice()
+v.sub=v.sub.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>{
+ const j=previous.findIndex(s=>s.t===t)
+ return {t,x:j>=0&&!!previous.splice(j,1)[0].x}
+})
 Object.assign(o,v,{id:i||id(),x:!!o.x,demo:false});if(!i)a.push(o)
 if(page===2&&project)project=o.c
 if(page===1&&(slot(o)||o.month))day=slot(o)||(ym(day)===o.month?day:o.month+'-01')
