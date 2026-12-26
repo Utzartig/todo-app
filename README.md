@@ -1,16 +1,14 @@
-# Todosonne ☀️
+# DO. – Dein Tag
 
-Eine deutschsprachige To-do-App für Handy und Desktop. Die komplette Anwendung steckt in `index.html`. Es gibt keine externen Abhängigkeiten.
+Mobile To-do-App mit schwarzer Oberfläche und Neonfarben. Die gesamte Anwendung liegt in index.html und benötigt keinen Build.
 
-- Über **＋ Aufgabe hinzufügen** eine Aufgabe mit Datum und Kategorie anlegen.
-- Mit dem Stern bis zu drei Prioritäten pro Tag festlegen. Auch erledigte Prioritäten zählen mit.
-- Den Kreis zum Abhaken antippen oder den Aufgabentext zum Bearbeiten auswählen.
-- Unter **•••** die Beispiele entfernen, ein JSON-Backup speichern oder wieder einspielen.
+- **Heute** zeigt die Top 3 und weitere Aufgaben. Ziehe die Nummern zum Sortieren. Erledigte Prioritäten zählen für den Tag mit. Der Energiefilter gilt für weitere Aufgaben.
+- **Planung** zeigt die Woche, überfällige Aufgaben und undatierte Gedanken. Über das Plus legst du eine Aufgabe für den ausgewählten Tag an.
+- **Projekte** verwaltet Farben, Namen und Unterprojekte. Das Plus im Projekt übernimmt dessen Kategorie.
+- **Übersicht** zeigt die Wochenaufgaben, Abschlüsse der letzten sieben Tage und Fristen. Für ältere Abschlüsse ohne Zeitstempel wird das Aufgabendatum verwendet.
 
-## Speicherort
+Tippe auf den Aufgabentext zum Bearbeiten. Im Fokusmodus kannst du Teilaufgaben abhaken. Der 25-Minuten-Timer läuft, solange der Dialog geöffnet bleibt. Beim Abschluss einer wiederkehrenden Aufgabe entsteht der nächste zukünftige Termin ohne Priorität und Frist.
 
-Die App speichert Aufgaben im lokalen Speicher des Browsers für diese Website. Es gibt keine Synchronisierung. Das Löschen der Websitedaten entfernt auch die Aufgaben. Backups enthalten die Aufgaben im Klartext und gehören nicht in dieses öffentliche Repository.
+Die Daten bleiben im lokalen Browser-Speicher derselben Website. Beim ersten Start werden ältere Todosonne-Daten übernommen. Sichere deine Daten vor dem Löschen von Websitedaten oder einem Gerätewechsel über das Menü. Ein Import ersetzt alle aktuellen Daten. Private JSON-Backups gehören nicht ins öffentliche Repository.
 
-## GitHub Pages
-
-Als Quelle den Branch `main` und das Stammverzeichnis `/(root)` auswählen. Ein Build ist nicht erforderlich.
+GitHub Pages kann direkt von main aus dem Stammverzeichnis bereitstellen.
